@@ -4,10 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.sasanya.mygame.di.AppContainer
+import com.sasanya.mygame.domain.model.ContestWinner
 import com.sasanya.mygame.domain.model.Pet
 import com.sasanya.mygame.domain.model.RatingRules
 import com.sasanya.mygame.domain.model.Regions
 import com.sasanya.mygame.domain.usecase.BoostPetUseCase
+import com.sasanya.mygame.domain.usecase.FinishContestUseCase
+import com.sasanya.mygame.domain.usecase.ObserveContestUseCase
 import com.sasanya.mygame.domain.usecase.ObserveMyPetsUseCase
 import com.sasanya.mygame.domain.usecase.ObserveProfileUseCase
 import com.sasanya.mygame.domain.usecase.ObserveRankingUseCase
@@ -23,6 +26,10 @@ data class RatingUiState(
     val coins: Int = 0,
     val ranking: List<Pet> = emptyList(),
     val ownPetsOutsideRegion: List<Pet> = emptyList(),
+    val leaderName: String? = null,
+    val leaderRating: Int? = null,
+    val daysLeft: Int? = null,
+    val winners: List<ContestWinner> = emptyList(),
     val message: String? = null,
 ) {
     val canBoost: Boolean
@@ -33,7 +40,9 @@ class RatingViewModel(
     observeRankingUseCase: ObserveRankingUseCase,
     observeMyPetsUseCase: ObserveMyPetsUseCase,
     observeProfileUseCase: ObserveProfileUseCase,
+    observeContestUseCase: ObserveContestUseCase,
     private val boostPetUseCase: BoostPetUseCase,
+    private val finishContestUseCase: FinishContestUseCase,
 ) : ViewModel() {
 
     private val message = MutableStateFlow<String?>(null)
@@ -42,13 +51,23 @@ class RatingViewModel(
         observeRankingUseCase(),
         observeMyPetsUseCase(),
         observeProfileUseCase(),
+        observeContestUseCase(),
         message,
-    ) { ranking, myPets, profile, currentMessage ->
+    ) { ranking, myPets, profile, contest, currentMessage ->
+        val endsAt = contest.contest?.endsAtEpochMs
+        val daysLeft = endsAt?.let { end ->
+            val remaining = end - System.currentTimeMillis()
+            ((remaining + DAY_MS - 1) / DAY_MS).toInt().coerceAtLeast(0)
+        }
         RatingUiState(
             regionTitle = Regions.find(profile.regionCode).title,
             coins = profile.coins,
             ranking = ranking,
             ownPetsOutsideRegion = myPets.filter { it.regionCode != profile.regionCode },
+            leaderName = contest.leader?.name,
+            leaderRating = contest.leader?.rating,
+            daysLeft = daysLeft,
+            winners = contest.winners,
             message = currentMessage,
         )
     }.stateIn(
@@ -70,7 +89,26 @@ class RatingViewModel(
         }
     }
 
+    fun finishContest() {
+        viewModelScope.launch {
+            runCatching { finishContestUseCase() }
+                .onSuccess { winner ->
+                    val reward = if (winner.coinsAwarded > 0) {
+                        " Вам +${winner.coinsAwarded} монет."
+                    } else {
+                        ""
+                    }
+                    message.value = "Победитель: ${winner.petName}, рейтинг ${winner.rating}.$reward"
+                }
+                .onFailure { error ->
+                    message.value = error.message ?: "Не удалось подвести итоги"
+                }
+        }
+    }
+
     companion object {
+        private const val DAY_MS = 24L * 60 * 60 * 1000
+
         fun factory(container: AppContainer): ViewModelProvider.Factory {
             return object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
@@ -79,7 +117,9 @@ class RatingViewModel(
                         observeRankingUseCase = container.observeRankingUseCase,
                         observeMyPetsUseCase = container.observeMyPetsUseCase,
                         observeProfileUseCase = container.observeProfileUseCase,
+                        observeContestUseCase = container.observeContestUseCase,
                         boostPetUseCase = container.boostPetUseCase,
+                        finishContestUseCase = container.finishContestUseCase,
                     ) as T
                 }
             }

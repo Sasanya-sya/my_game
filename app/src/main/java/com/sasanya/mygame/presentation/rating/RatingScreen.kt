@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sasanya.mygame.domain.model.ContestRules
 import com.sasanya.mygame.domain.model.Pet
 import com.sasanya.mygame.domain.model.RatingRules
 import com.sasanya.mygame.domain.model.Regions
@@ -45,6 +46,35 @@ fun RatingScreen(viewModel: RatingViewModel) {
         )
         state.message?.let { message ->
             Text(message, color = MaterialTheme.colorScheme.primary)
+        }
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text("Выборы региона", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    if (state.leaderName != null) {
+                        "Сейчас лидирует ${state.leaderName}, рейтинг ${state.leaderRating}"
+                    } else {
+                        "Пока нет лидера"
+                    },
+                )
+                state.daysLeft?.let { days ->
+                    Text("До конца выборов: $days дн.")
+                }
+                Text("Победитель своего питомца получает ${ContestRules.WINNER_COINS} монет.")
+                Button(
+                    onClick = viewModel::finishContest,
+                    enabled = state.leaderName != null,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Подвести итоги")
+                }
+                state.winners.take(3).forEach { winner ->
+                    Text("Прошлый победитель: ${winner.petName} · ${winner.rating}")
+                }
+            }
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (state.ranking.isEmpty()) {

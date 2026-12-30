@@ -1,7 +1,9 @@
 package com.sasanya.mygame.data.local
 
 import android.content.Context
+import com.sasanya.mygame.domain.model.ContestWinner
 import com.sasanya.mygame.domain.model.Pet
+import com.sasanya.mygame.domain.model.RegionalContest
 import com.sasanya.mygame.domain.model.UserProfile
 import org.json.JSONArray
 import org.json.JSONObject
@@ -12,6 +14,8 @@ data class LocalGameState(
     val pets: List<Pet>,
     val likedIds: Set<String>,
     val skippedIds: Set<String>,
+    val contests: List<RegionalContest> = emptyList(),
+    val contestWinners: List<ContestWinner> = emptyList(),
 )
 
 class LocalPetStore(
@@ -41,6 +45,8 @@ class LocalPetStore(
             },
             likedIds = json.getJSONArray("likedIds").toStringSet(),
             skippedIds = json.getJSONArray("skippedIds").toStringSet(),
+            contests = json.optJSONArray("contests").toContests(),
+            contestWinners = json.optJSONArray("contestWinners").toWinners(),
         )
     }
 
@@ -62,6 +68,35 @@ class LocalPetStore(
             })
             .put("likedIds", JSONArray(state.likedIds.toList()))
             .put("skippedIds", JSONArray(state.skippedIds.toList()))
+            .put(
+                "contests",
+                JSONArray().also { array ->
+                    state.contests.forEach { contest ->
+                        array.put(
+                            JSONObject()
+                                .put("regionCode", contest.regionCode)
+                                .put("startedAtEpochMs", contest.startedAtEpochMs)
+                                .put("endsAtEpochMs", contest.endsAtEpochMs),
+                        )
+                    }
+                },
+            )
+            .put(
+                "contestWinners",
+                JSONArray().also { array ->
+                    state.contestWinners.forEach { winner ->
+                        array.put(
+                            JSONObject()
+                                .put("regionCode", winner.regionCode)
+                                .put("petId", winner.petId)
+                                .put("petName", winner.petName)
+                                .put("rating", winner.rating)
+                                .put("finishedAtEpochMs", winner.finishedAtEpochMs)
+                                .put("coinsAwarded", winner.coinsAwarded),
+                        )
+                    }
+                },
+            )
         file.writeText(json.toString())
     }
 
@@ -95,6 +130,41 @@ class LocalPetStore(
             isOwnedByCurrentUser = getBoolean("isOwnedByCurrentUser"),
             regionCode = optString("regionCode", "RU"),
         )
+    }
+
+    private fun JSONArray?.toContests(): List<RegionalContest> {
+        if (this == null) return emptyList()
+        return buildList {
+            for (index in 0 until length()) {
+                val item = getJSONObject(index)
+                add(
+                    RegionalContest(
+                        regionCode = item.getString("regionCode"),
+                        startedAtEpochMs = item.getLong("startedAtEpochMs"),
+                        endsAtEpochMs = item.getLong("endsAtEpochMs"),
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun JSONArray?.toWinners(): List<ContestWinner> {
+        if (this == null) return emptyList()
+        return buildList {
+            for (index in 0 until length()) {
+                val item = getJSONObject(index)
+                add(
+                    ContestWinner(
+                        regionCode = item.getString("regionCode"),
+                        petId = item.getString("petId"),
+                        petName = item.getString("petName"),
+                        rating = item.getInt("rating"),
+                        finishedAtEpochMs = item.getLong("finishedAtEpochMs"),
+                        coinsAwarded = item.getInt("coinsAwarded"),
+                    ),
+                )
+            }
+        }
     }
 
     private fun JSONArray.toStringSet(): Set<String> {

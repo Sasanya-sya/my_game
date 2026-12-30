@@ -2,6 +2,8 @@ package com.sasanya.mygame.domain.usecase
 
 import com.sasanya.mygame.data.fake.FakePetRepository
 import com.sasanya.mygame.domain.usecase.BoostPetUseCase
+import com.sasanya.mygame.domain.usecase.FinishContestUseCase
+import com.sasanya.mygame.domain.usecase.ObserveContestUseCase
 import com.sasanya.mygame.domain.usecase.ObserveMyPetsUseCase
 import com.sasanya.mygame.domain.usecase.ObserveRankingUseCase
 import com.sasanya.mygame.domain.usecase.RegisterUseCase
@@ -118,5 +120,27 @@ class RatingBoostTest {
         assertTrue(ranking.zipWithNext().all { (left, right) -> left.rating >= right.rating })
         assertTrue(ranking.all { it.regionCode == "RU" })
         assertEquals("Мурка", ranking.first().name)
+    }
+}
+
+class ContestTest {
+
+    @Test
+    fun finishContestRecordsRegionalLeader() = runTest {
+        val repository = FakePetRepository()
+        val finishContest = FinishContestUseCase(repository)
+        val observeContest = ObserveContestUseCase(repository)
+
+        val before = observeContest().first()
+        assertEquals("Мурка", before.leader?.name)
+        assertTrue(before.winners.isEmpty())
+
+        val winner = finishContest()
+        val after = observeContest().first()
+
+        assertEquals("Мурка", winner.petName)
+        assertEquals(0, winner.coinsAwarded)
+        assertEquals("Мурка", after.winners.first().petName)
+        assertEquals("Мурка", after.leader?.name)
     }
 }

@@ -1,9 +1,13 @@
 package com.sasanya.mygame.data.fake
 
 import com.sasanya.mygame.domain.model.BoostResult
+import com.sasanya.mygame.domain.model.ContestRules
+import com.sasanya.mygame.domain.model.ContestSnapshot
+import com.sasanya.mygame.domain.model.ContestWinner
 import com.sasanya.mygame.domain.model.LikeResult
 import com.sasanya.mygame.domain.model.Pet
 import com.sasanya.mygame.domain.model.RatingRules
+import com.sasanya.mygame.domain.model.RegionalContest
 import com.sasanya.mygame.domain.model.UserProfile
 import com.sasanya.mygame.domain.repository.PetRepository
 import kotlinx.coroutines.flow.Flow
@@ -36,6 +40,12 @@ class FakePetRepository(
     private val pets = MutableStateFlow(if (startRegistered) seedPets() else emptyList())
     private val skippedIds = MutableStateFlow(emptySet<String>())
     private val likedIds = MutableStateFlow(emptySet<String>())
+    private val contests = MutableStateFlow(emptyList<RegionalContest>())
+    private val contestWinners = MutableStateFlow(emptyList<ContestWinner>())
+
+    init {
+        ensureContest()
+    }
 
     override fun observeFeed(): Flow<List<Pet>> {
         return combine(pets, profile, likedIds, skippedIds) { allPets, currentProfile, liked, skipped ->
@@ -54,8 +64,17 @@ class FakePetRepository(
 
     override fun observeRanking(): Flow<List<Pet>> {
         return combine(pets, profile) { allPets, currentProfile ->
-            allPets.filter { it.regionCode == currentProfile.regionCode }
-                .sortedWith(compareByDescending<Pet> { it.rating }.thenBy { it.name })
+            rankingOf(allPets, currentProfile.regionCode)
+        }
+    }
+
+    override fun observeContest(): Flow<ContestSnapshot> {
+        return combine(contests, contestWinners, pets, profile) { allContests, winners, allPets, currentProfile ->
+            ContestSnapshot(
+                contest = allContests.firstOrNull { it.regionCode == currentProfile.regionCode },
+                leader = rankingOf(allPets, currentProfile.regionCode).firstOrNull(),
+                winners = winners.filter { it.regionCode == currentProfile.regionCode },
+            )
         }
     }
 
@@ -125,6 +144,7 @@ class FakePetRepository(
         require(profile.value.registered)
         require(displayName.isNotBlank())
         profile.update { it.copy(displayName = displayName, regionCode = regionCode) }
+        ensureContest()
         return profile.value
     }
 
@@ -143,6 +163,7 @@ class FakePetRepository(
                 if (pet.isOwnedByCurrentUser) pet.copy(regionCode = regionCode) else pet
             }
         }
+        ensureContest()
         return profile.value
     }
 
@@ -158,6 +179,56 @@ class FakePetRepository(
             coinsSpent = RatingRules.BOOST_COST,
             ratingAdded = RatingRules.BOOST_RATING,
             currentUserCoins = profile.value.coins,
+        )
+    }
+
+    override suspend fun finishContest(): ContestWinner {
+        require(profile.value.registered)
+        ensureContest()
+        return closeContest(System.currentTimeMillis())
+    }
+
+    private fun rankingOf(allPets: List<Pet>, regionCode: String): List<Pet> {
+        return allPets.filter { it.regionCode == regionCode }
+            .sortedWith(compareByDescending<Pet> { it.rating }.thenBy { it.name })
+    }
+
+    private fun ensureContest(now: Long = System.currentTimeMillis()) {
+        if (!profile.value.registered) return
+        val region = profile.value.regionCode
+        val current = contests.value.firstOrNull { it.regionCode == region }
+        if (current == null) {
+            contests.value = contests.value + newContest(region, now)
+        } else if (now >= current.endsAtEpochMs) {
+            closeContest(now)
+        }
+    }
+
+    private fun closeContest(now: Long): ContestWinner {
+        val region = profile.value.regionCode
+        val leader = rankingOf(pets.value, region).first()
+        val coinsAwarded = if (leader.isOwnedByCurrentUser) ContestRules.WINNER_COINS else 0
+        if (coinsAwarded > 0) {
+            profile.update { it.copy(coins = it.coins + coinsAwarded) }
+        }
+        val winner = ContestWinner(
+            regionCode = region,
+            petId = leader.id,
+            petName = leader.name,
+            rating = leader.rating,
+            finishedAtEpochMs = now,
+            coinsAwarded = coinsAwarded,
+        )
+        contestWinners.value = listOf(winner) + contestWinners.value
+        contests.value = contests.value.filterNot { it.regionCode == region } + newContest(region, now)
+        return winner
+    }
+
+    private fun newContest(regionCode: String, now: Long): RegionalContest {
+        return RegionalContest(
+            regionCode = regionCode,
+            startedAtEpochMs = now,
+            endsAtEpochMs = now + ContestRules.DURATION_MS,
         )
     }
 

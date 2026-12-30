@@ -1,6 +1,8 @@
 package com.sasanya.mygame.domain.repository
 
 import com.sasanya.mygame.domain.model.BoostResult
+import com.sasanya.mygame.domain.model.ContestSnapshot
+import com.sasanya.mygame.domain.model.ContestWinner
 import com.sasanya.mygame.domain.model.LikeResult
 import com.sasanya.mygame.domain.model.Pet
 import com.sasanya.mygame.domain.model.UserProfile
@@ -10,6 +12,7 @@ interface PetRepository {
     fun observeFeed(): Flow<List<Pet>>
     fun observeMyPets(): Flow<List<Pet>>
     fun observeRanking(): Flow<List<Pet>>
+    fun observeContest(): Flow<ContestSnapshot>
     fun observeProfile(): Flow<UserProfile>
     fun observePet(petId: String): Flow<Pet?>
     suspend fun likePet(petId: String): LikeResult
@@ -21,4 +24,5 @@ interface PetRepository {
     suspend fun updateProfile(displayName: String, regionCode: String): UserProfile
     suspend fun register(displayName: String, regionCode: String): UserProfile
     suspend fun boostPet(petId: String): BoostResult
+    suspend fun finishContest(): ContestWinner
 }
