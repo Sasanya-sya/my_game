@@ -9,6 +9,11 @@ interface PetRepository {
     fun observeFeed(): Flow<List<Pet>>
     fun observeMyPets(): Flow<List<Pet>>
     fun observeProfile(): Flow<UserProfile>
+    fun observePet(petId: String): Flow<Pet?>
     suspend fun likePet(petId: String): LikeResult
     suspend fun skipPet(petId: String)
+    suspend fun createPet(name: String, species: String, bio: String): Pet
+    suspend fun updatePet(petId: String, name: String, species: String, bio: String): Pet
+    suspend fun addPhoto(petId: String, sourceUri: String): Pet
+    suspend fun deletePhoto(petId: String, photoPath: String): Pet
 }

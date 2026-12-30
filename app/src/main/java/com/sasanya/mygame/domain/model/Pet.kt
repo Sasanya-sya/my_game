@@ -6,7 +6,9 @@ data class Pet(
     val name: String,
     val species: String,
     val bio: String,
-    val photoCount: Int,
+    val photoPaths: List<String>,
     val rating: Int,
     val isOwnedByCurrentUser: Boolean,
-)
+) {
+    val photoCount: Int get() = photoPaths.size
+}

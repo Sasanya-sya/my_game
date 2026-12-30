@@ -8,10 +8,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import java.util.UUID
 
 /**
- * Temporary in-memory source. Later this will be replaced by a remote backend.
- * Likes, coins and photo limits must eventually be enforced on the server.
+ * In-memory repository for unit tests.
+ * The running app uses LocalPetRepository with files on the phone.
  */
 class FakePetRepository : PetRepository {
 
@@ -46,6 +47,10 @@ class FakePetRepository : PetRepository {
 
     override fun observeProfile(): Flow<UserProfile> = profile
 
+    override fun observePet(petId: String): Flow<Pet?> {
+        return pets.map { allPets -> allPets.firstOrNull { it.id == petId } }
+    }
+
     override suspend fun likePet(petId: String): LikeResult {
         val pet = pets.value.first { it.id == petId }
         require(!pet.isOwnedByCurrentUser) { "Cannot like your own pet" }
@@ -54,15 +59,12 @@ class FakePetRepository : PetRepository {
         val updatedPet = pet.copy(rating = pet.rating + 1)
         pets.update { list -> list.map { if (it.id == petId) updatedPet else it } }
         likedIds.update { it + petId }
-
-        val voterReward = 1
-        val ownerReward = 3
-        profile.update { it.copy(coins = it.coins + voterReward) }
+        profile.update { it.copy(coins = it.coins + 1) }
 
         return LikeResult(
             pet = updatedPet,
-            voterCoinsAwarded = voterReward,
-            ownerCoinsAwarded = ownerReward,
+            voterCoinsAwarded = 1,
+            ownerCoinsAwarded = 3,
             currentUserCoins = profile.value.coins,
         )
     }
@@ -72,6 +74,45 @@ class FakePetRepository : PetRepository {
         pets.update { it.toList() }
     }
 
+    override suspend fun createPet(name: String, species: String, bio: String): Pet {
+        val ownedCount = pets.value.count { it.isOwnedByCurrentUser }
+        require(ownedCount < profile.value.petLimit)
+        val pet = Pet(
+            id = "pet-${UUID.randomUUID()}",
+            ownerId = currentUserId,
+            name = name,
+            species = species,
+            bio = bio,
+            photoPaths = emptyList(),
+            rating = 0,
+            isOwnedByCurrentUser = true,
+        )
+        pets.update { it + pet }
+        return pet
+    }
+
+    override suspend fun updatePet(petId: String, name: String, species: String, bio: String): Pet {
+        val pet = pets.value.first { it.id == petId }
+        val updated = pet.copy(name = name, species = species, bio = bio)
+        pets.update { list -> list.map { if (it.id == petId) updated else it } }
+        return updated
+    }
+
+    override suspend fun addPhoto(petId: String, sourceUri: String): Pet {
+        val pet = pets.value.first { it.id == petId }
+        require(pet.photoPaths.size < profile.value.photoLimitPerPet)
+        val updated = pet.copy(photoPaths = pet.photoPaths + sourceUri)
+        pets.update { list -> list.map { if (it.id == petId) updated else it } }
+        return updated
+    }
+
+    override suspend fun deletePhoto(petId: String, photoPath: String): Pet {
+        val pet = pets.value.first { it.id == petId }
+        val updated = pet.copy(photoPaths = pet.photoPaths.filterNot { it == photoPath })
+        pets.update { list -> list.map { if (it.id == petId) updated else it } }
+        return updated
+    }
+
     private fun seedPets(): List<Pet> = listOf(
         Pet(
             id = "pet-mine-1",
@@ -79,7 +120,7 @@ class FakePetRepository : PetRepository {
             name = "Барсик",
             species = "Кот",
             bio = "Любит сидеть на клавиатуре и смотреть в окно.",
-            photoCount = 2,
+            photoPaths = emptyList(),
             rating = 4,
             isOwnedByCurrentUser = true,
         ),
@@ -89,7 +130,7 @@ class FakePetRepository : PetRepository {
             name = "Рекс",
             species = "Собака",
             bio = "Всегда готов к прогулке и играм с мячом.",
-            photoCount = 1,
+            photoPaths = emptyList(),
             rating = 2,
             isOwnedByCurrentUser = true,
         ),
@@ -99,7 +140,7 @@ class FakePetRepository : PetRepository {
             name = "Мурка",
             species = "Кошка",
             bio = "Спокойная, пушистая и очень фотогеничная.",
-            photoCount = 5,
+            photoPaths = listOf("demo://murka"),
             rating = 18,
             isOwnedByCurrentUser = false,
         ),
@@ -109,7 +150,7 @@ class FakePetRepository : PetRepository {
             name = "Кеша",
             species = "Попугай",
             bio = "Повторяет слова и любит внимание.",
-            photoCount = 3,
+            photoPaths = listOf("demo://kesha"),
             rating = 11,
             isOwnedByCurrentUser = false,
         ),
@@ -119,7 +160,7 @@ class FakePetRepository : PetRepository {
             name = "Пушок",
             species = "Кролик",
             bio = "Тихий сосед, который обожает морковку.",
-            photoCount = 4,
+            photoPaths = listOf("demo://pushok"),
             rating = 9,
             isOwnedByCurrentUser = false,
         ),

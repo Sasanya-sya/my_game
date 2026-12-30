@@ -11,43 +11,53 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.sasanya.mygame.di.AppContainer
 import com.sasanya.mygame.presentation.feed.FeedScreen
 import com.sasanya.mygame.presentation.feed.FeedViewModel
 import com.sasanya.mygame.presentation.mypets.MyPetsScreen
 import com.sasanya.mygame.presentation.mypets.MyPetsViewModel
 import com.sasanya.mygame.presentation.navigation.AppDestination
+import com.sasanya.mygame.presentation.petedit.PetEditorScreen
+import com.sasanya.mygame.presentation.petedit.PetEditorViewModel
 import com.sasanya.mygame.presentation.profile.ProfileScreen
 import com.sasanya.mygame.presentation.profile.ProfileViewModel
+
+private const val CREATE_PET_ROUTE = "pet_create"
+private const val PET_DETAIL_ROUTE = "pet_detail/{petId}"
 
 @Composable
 fun MyGameRoot(container: AppContainer) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    val showBottomBar = currentRoute in AppDestination.entries.map { it.route }
 
     Scaffold(
         bottomBar = {
-            NavigationBar {
-                AppDestination.entries.forEach { destination ->
-                    NavigationBarItem(
-                        selected = currentRoute == destination.route,
-                        onClick = {
-                            navController.navigate(destination.route) {
-                                popUpTo(navController.graph.findStartDestination().id) {
-                                    saveState = true
+            if (showBottomBar) {
+                NavigationBar {
+                    AppDestination.entries.forEach { destination ->
+                        NavigationBarItem(
+                            selected = currentRoute == destination.route,
+                            onClick = {
+                                navController.navigate(destination.route) {
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
                                 }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        icon = { Icon(destination.icon, contentDescription = destination.label) },
-                        label = { Text(destination.label) },
-                    )
+                            },
+                            icon = { Icon(destination.icon, contentDescription = destination.label) },
+                            label = { Text(destination.label) },
+                        )
+                    }
                 }
             }
         },
@@ -67,13 +77,39 @@ fun MyGameRoot(container: AppContainer) {
                 val viewModel: MyPetsViewModel = viewModel(
                     factory = MyPetsViewModel.factory(container),
                 )
-                MyPetsScreen(viewModel = viewModel)
+                MyPetsScreen(
+                    viewModel = viewModel,
+                    onAddPet = { navController.navigate(CREATE_PET_ROUTE) },
+                    onOpenPet = { petId -> navController.navigate("pet_detail/$petId") },
+                )
             }
             composable(AppDestination.Profile.route) {
                 val viewModel: ProfileViewModel = viewModel(
                     factory = ProfileViewModel.factory(container),
                 )
                 ProfileScreen(viewModel = viewModel)
+            }
+            composable(CREATE_PET_ROUTE) {
+                val viewModel: PetEditorViewModel = viewModel(
+                    factory = PetEditorViewModel.factory(container, petId = null),
+                )
+                PetEditorScreen(
+                    viewModel = viewModel,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable(
+                route = PET_DETAIL_ROUTE,
+                arguments = listOf(navArgument("petId") { type = NavType.StringType }),
+            ) { entry ->
+                val petId = entry.arguments?.getString("petId")
+                val viewModel: PetEditorViewModel = viewModel(
+                    factory = PetEditorViewModel.factory(container, petId = petId),
+                )
+                PetEditorScreen(
+                    viewModel = viewModel,
+                    onBack = { navController.popBackStack() },
+                )
             }
         }
     }

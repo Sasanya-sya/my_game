@@ -1,0 +1,229 @@
+package com.sasanya.mygame.data.local
+
+import android.content.Context
+import com.sasanya.mygame.domain.model.LikeResult
+import com.sasanya.mygame.domain.model.Pet
+import com.sasanya.mygame.domain.model.UserProfile
+import com.sasanya.mygame.domain.repository.PetRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.UUID
+
+class LocalPetRepository(
+    context: Context,
+) : PetRepository {
+
+    private val currentUserId = "user-me"
+    private val store = LocalPetStore(context)
+    private val photoStorage = PetPhotoStorage(context)
+    private val mutex = Mutex()
+
+    private val profile: MutableStateFlow<UserProfile>
+    private val pets: MutableStateFlow<List<Pet>>
+    private val likedIds: MutableStateFlow<Set<String>>
+    private val skippedIds: MutableStateFlow<Set<String>>
+
+    init {
+        val saved = store.load()
+        if (saved != null) {
+            profile = MutableStateFlow(saved.profile)
+            pets = MutableStateFlow(saved.pets)
+            likedIds = MutableStateFlow(saved.likedIds)
+            skippedIds = MutableStateFlow(saved.skippedIds)
+        } else {
+            profile = MutableStateFlow(
+                UserProfile(
+                    id = currentUserId,
+                    displayName = "Алекс",
+                    regionCode = "RU",
+                    coins = 20,
+                ),
+            )
+            pets = MutableStateFlow(seedPets())
+            likedIds = MutableStateFlow(emptySet())
+            skippedIds = MutableStateFlow(emptySet())
+            persist()
+        }
+    }
+
+    override fun observeFeed(): Flow<List<Pet>> {
+        return pets.map { allPets ->
+            allPets.filter { pet ->
+                !pet.isOwnedByCurrentUser &&
+                    pet.id !in skippedIds.value &&
+                    pet.id !in likedIds.value
+            }
+        }
+    }
+
+    override fun observeMyPets(): Flow<List<Pet>> {
+        return pets.map { allPets -> allPets.filter { it.isOwnedByCurrentUser } }
+    }
+
+    override fun observeProfile(): Flow<UserProfile> = profile
+
+    override fun observePet(petId: String): Flow<Pet?> {
+        return pets.map { allPets -> allPets.firstOrNull { it.id == petId } }
+    }
+
+    override suspend fun likePet(petId: String): LikeResult = mutex.withLock {
+        val pet = pets.value.first { it.id == petId }
+        require(!pet.isOwnedByCurrentUser) { "Cannot like your own pet" }
+        require(petId !in likedIds.value) { "Pet already liked" }
+
+        val updatedPet = pet.copy(rating = pet.rating + 1)
+        pets.value = pets.value.map { if (it.id == petId) updatedPet else it }
+        likedIds.value = likedIds.value + petId
+        profile.value = profile.value.copy(coins = profile.value.coins + 1)
+        persist()
+
+        LikeResult(
+            pet = updatedPet,
+            voterCoinsAwarded = 1,
+            ownerCoinsAwarded = 3,
+            currentUserCoins = profile.value.coins,
+        )
+    }
+
+    override suspend fun skipPet(petId: String) = mutex.withLock {
+        skippedIds.value = skippedIds.value + petId
+        persist()
+        pets.value = pets.value.toList()
+    }
+
+    override suspend fun createPet(name: String, species: String, bio: String): Pet = mutex.withLock {
+        require(name.isNotBlank()) { "Введите имя питомца" }
+        require(species.isNotBlank()) { "Введите вид питомца" }
+        val ownedCount = pets.value.count { it.isOwnedByCurrentUser }
+        require(ownedCount < profile.value.petLimit) {
+            "На бесплатном плане можно добавить только ${profile.value.petLimit} питомца"
+        }
+
+        val pet = Pet(
+            id = "pet-${UUID.randomUUID()}",
+            ownerId = currentUserId,
+            name = name,
+            species = species,
+            bio = bio,
+            photoPaths = emptyList(),
+            rating = 0,
+            isOwnedByCurrentUser = true,
+        )
+        pets.value = pets.value + pet
+        persist()
+        pet
+    }
+
+    override suspend fun updatePet(
+        petId: String,
+        name: String,
+        species: String,
+        bio: String,
+    ): Pet = mutex.withLock {
+        require(name.isNotBlank()) { "Введите имя питомца" }
+        require(species.isNotBlank()) { "Введите вид питомца" }
+        val pet = ownedPet(petId)
+        val updated = pet.copy(name = name, species = species, bio = bio)
+        replacePet(updated)
+        persist()
+        updated
+    }
+
+    override suspend fun addPhoto(petId: String, sourceUri: String): Pet = mutex.withLock {
+        val pet = ownedPet(petId)
+        require(pet.photoPaths.size < profile.value.photoLimitPerPet) {
+            "На бесплатном плане можно загрузить только ${profile.value.photoLimitPerPet} фото"
+        }
+        val storedPath = photoStorage.copyFromUri(petId, sourceUri)
+        val updated = pet.copy(photoPaths = pet.photoPaths + storedPath)
+        replacePet(updated)
+        persist()
+        updated
+    }
+
+    override suspend fun deletePhoto(petId: String, photoPath: String): Pet = mutex.withLock {
+        val pet = ownedPet(petId)
+        photoStorage.delete(photoPath)
+        val updated = pet.copy(photoPaths = pet.photoPaths.filterNot { it == photoPath })
+        replacePet(updated)
+        persist()
+        updated
+    }
+
+    private fun ownedPet(petId: String): Pet {
+        val pet = pets.value.first { it.id == petId }
+        require(pet.isOwnedByCurrentUser) { "Можно изменять только своих питомцев" }
+        return pet
+    }
+
+    private fun replacePet(updated: Pet) {
+        pets.value = pets.value.map { if (it.id == updated.id) updated else it }
+    }
+
+    private fun persist() {
+        store.save(
+            LocalGameState(
+                profile = profile.value,
+                pets = pets.value,
+                likedIds = likedIds.value,
+                skippedIds = skippedIds.value,
+            ),
+        )
+    }
+
+    private fun seedPets(): List<Pet> = listOf(
+        Pet(
+            id = "pet-mine-1",
+            ownerId = currentUserId,
+            name = "Барсик",
+            species = "Кот",
+            bio = "Любит сидеть на клавиатуре и смотреть в окно.",
+            photoPaths = emptyList(),
+            rating = 4,
+            isOwnedByCurrentUser = true,
+        ),
+        Pet(
+            id = "pet-mine-2",
+            ownerId = currentUserId,
+            name = "Рекс",
+            species = "Собака",
+            bio = "Всегда готов к прогулке и играм с мячом.",
+            photoPaths = emptyList(),
+            rating = 2,
+            isOwnedByCurrentUser = true,
+        ),
+        Pet(
+            id = "pet-feed-1",
+            ownerId = "user-2",
+            name = "Мурка",
+            species = "Кошка",
+            bio = "Спокойная, пушистая и очень фотогеничная.",
+            photoPaths = emptyList(),
+            rating = 18,
+            isOwnedByCurrentUser = false,
+        ),
+        Pet(
+            id = "pet-feed-2",
+            ownerId = "user-3",
+            name = "Кеша",
+            species = "Попугай",
+            bio = "Повторяет слова и любит внимание.",
+            photoPaths = emptyList(),
+            rating = 11,
+            isOwnedByCurrentUser = false,
+        ),
+        Pet(
+            id = "pet-feed-3",
+            ownerId = "user-4",
+            name = "Пушок",
+            species = "Кролик",
+            bio = "Тихий сосед, который обожает морковку.",
+            photoPaths = emptyList(),
+            rating = 9,
+            isOwnedByCurrentUser = false,
+        ),
+    )
+}

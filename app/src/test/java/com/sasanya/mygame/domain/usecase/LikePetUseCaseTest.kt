@@ -28,3 +28,21 @@ class LikePetUseCaseTest {
         assertTrue(observeFeed().first().none { it.id == petBefore.id })
     }
 }
+
+class PetPhotoLimitTest {
+
+    @Test
+    fun cannotAddMoreThanFivePhotos() = runTest {
+        val repository = FakePetRepository()
+        val addPhoto = AddPetPhotoUseCase(repository)
+        val petId = "pet-mine-1"
+
+        repeat(5) { index ->
+            addPhoto(petId, "photo-$index")
+        }
+
+        val error = runCatching { addPhoto(petId, "photo-6") }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+        assertEquals(5, repository.observePet(petId).first()?.photoCount)
+    }
+}
