@@ -32,6 +32,7 @@ class LocalPetStore(
                 coins = profileJson.getInt("coins"),
                 petLimit = profileJson.optInt("petLimit", 2),
                 photoLimitPerPet = profileJson.optInt("photoLimitPerPet", 5),
+                registered = profileJson.optBoolean("registered", true),
             ),
             pets = buildList {
                 for (index in 0 until petsJson.length()) {
@@ -53,7 +54,8 @@ class LocalPetStore(
                     .put("regionCode", state.profile.regionCode)
                     .put("coins", state.profile.coins)
                     .put("petLimit", state.profile.petLimit)
-                    .put("photoLimitPerPet", state.profile.photoLimitPerPet),
+                    .put("photoLimitPerPet", state.profile.photoLimitPerPet)
+                    .put("registered", state.profile.registered),
             )
             .put("pets", JSONArray().also { array ->
                 state.pets.forEach { pet -> array.put(pet.toJson()) }

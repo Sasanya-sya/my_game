@@ -15,20 +15,23 @@ import java.util.UUID
  * In-memory repository for unit tests.
  * The running app uses LocalPetRepository with files on the phone.
  */
-class FakePetRepository : PetRepository {
+class FakePetRepository(
+    startRegistered: Boolean = true,
+) : PetRepository {
 
     private val currentUserId = "user-me"
 
     private val profile = MutableStateFlow(
         UserProfile(
             id = currentUserId,
-            displayName = "Алекс",
+            displayName = if (startRegistered) "Алекс" else "",
             regionCode = "RU",
             coins = 20,
+            registered = startRegistered,
         ),
     )
 
-    private val pets = MutableStateFlow(seedPets())
+    private val pets = MutableStateFlow(if (startRegistered) seedPets() else emptyList())
     private val skippedIds = MutableStateFlow(emptySet<String>())
     private val likedIds = MutableStateFlow(emptySet<String>())
 
@@ -110,8 +113,27 @@ class FakePetRepository : PetRepository {
     }
 
     override suspend fun updateProfile(displayName: String, regionCode: String): UserProfile {
+        require(profile.value.registered)
         require(displayName.isNotBlank())
         profile.update { it.copy(displayName = displayName, regionCode = regionCode) }
+        return profile.value
+    }
+
+    override suspend fun register(displayName: String, regionCode: String): UserProfile {
+        require(!profile.value.registered)
+        require(displayName.isNotBlank())
+        profile.update {
+            it.copy(
+                displayName = displayName,
+                regionCode = regionCode,
+                registered = true,
+            )
+        }
+        if (pets.value.none { it.isOwnedByCurrentUser }) {
+            pets.value = seedPets().map { pet ->
+                if (pet.isOwnedByCurrentUser) pet.copy(regionCode = regionCode) else pet
+            }
+        }
         return profile.value
     }
 

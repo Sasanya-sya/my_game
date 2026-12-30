@@ -11,6 +11,7 @@ import com.sasanya.mygame.domain.usecase.ObserveFeedUseCase
 import com.sasanya.mygame.domain.usecase.ObserveMyPetsUseCase
 import com.sasanya.mygame.domain.usecase.ObservePetUseCase
 import com.sasanya.mygame.domain.usecase.ObserveProfileUseCase
+import com.sasanya.mygame.domain.usecase.RegisterUseCase
 import com.sasanya.mygame.domain.usecase.SkipPetUseCase
 import com.sasanya.mygame.domain.usecase.UpdatePetUseCase
 import com.sasanya.mygame.domain.usecase.UpdateProfileUseCase
@@ -29,4 +30,5 @@ class AppContainer(context: Context) {
     val addPetPhotoUseCase = AddPetPhotoUseCase(petRepository)
     val deletePetPhotoUseCase = DeletePetPhotoUseCase(petRepository)
     val updateProfileUseCase = UpdateProfileUseCase(petRepository)
+    val registerUseCase = RegisterUseCase(petRepository)
 }

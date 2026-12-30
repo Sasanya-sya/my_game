@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -27,12 +28,27 @@ import com.sasanya.mygame.presentation.petedit.PetEditorScreen
 import com.sasanya.mygame.presentation.petedit.PetEditorViewModel
 import com.sasanya.mygame.presentation.profile.ProfileScreen
 import com.sasanya.mygame.presentation.profile.ProfileViewModel
+import com.sasanya.mygame.presentation.registration.RegistrationScreen
+import com.sasanya.mygame.presentation.registration.RegistrationViewModel
 
 private const val CREATE_PET_ROUTE = "pet_create"
 private const val PET_DETAIL_ROUTE = "pet_detail/{petId}"
 
 @Composable
 fun MyGameRoot(container: AppContainer) {
+    val profile by container.observeProfileUseCase().collectAsStateWithLifecycle(initialValue = null)
+    val currentProfile = profile
+    if (currentProfile == null) {
+        return
+    }
+    if (!currentProfile.registered) {
+        val viewModel: RegistrationViewModel = viewModel(
+            factory = RegistrationViewModel.factory(container),
+        )
+        RegistrationScreen(viewModel = viewModel)
+        return
+    }
+
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route

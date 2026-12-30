@@ -17,4 +17,5 @@ interface PetRepository {
     suspend fun addPhoto(petId: String, sourceUri: String): Pet
     suspend fun deletePhoto(petId: String, photoPath: String): Pet
     suspend fun updateProfile(displayName: String, regionCode: String): UserProfile
+    suspend fun register(displayName: String, regionCode: String): UserProfile
 }

@@ -1,6 +1,8 @@
 package com.sasanya.mygame.domain.usecase
 
 import com.sasanya.mygame.data.fake.FakePetRepository
+import com.sasanya.mygame.domain.usecase.ObserveMyPetsUseCase
+import com.sasanya.mygame.domain.usecase.RegisterUseCase
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -61,5 +63,28 @@ class ProfileRegionTest {
 
         val usFeed = observeFeed().first()
         assertEquals(listOf("Milo"), usFeed.map { it.name })
+    }
+}
+
+class RegistrationTest {
+
+    @Test
+    fun registerCreatesProfileAndOwnedPets() = runTest {
+        val repository = FakePetRepository(startRegistered = false)
+        val register = RegisterUseCase(repository)
+        val observeProfile = ObserveProfileUseCase(repository)
+        val observeMyPets = ObserveMyPetsUseCase(repository)
+        val observeFeed = ObserveFeedUseCase(repository)
+
+        assertTrue(observeMyPets().first().isEmpty())
+        assertTrue(!observeProfile().first().registered)
+
+        val profile = register("Мария", "US")
+
+        assertEquals("Мария", profile.displayName)
+        assertEquals("US", profile.regionCode)
+        assertTrue(profile.registered)
+        assertEquals(2, observeMyPets().first().size)
+        assertEquals(listOf("Milo"), observeFeed().first().map { it.name })
     }
 }

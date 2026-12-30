@@ -7,4 +7,5 @@ data class UserProfile(
     val coins: Int,
     val petLimit: Int = 2,
     val photoLimitPerPet: Int = 5,
+    val registered: Boolean = true,
 )

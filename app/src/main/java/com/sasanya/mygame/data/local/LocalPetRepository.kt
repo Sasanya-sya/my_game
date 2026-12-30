@@ -39,12 +39,13 @@ class LocalPetRepository(
             profile = MutableStateFlow(
                 UserProfile(
                     id = currentUserId,
-                    displayName = "Алекс",
+                    displayName = "",
                     regionCode = "RU",
                     coins = 20,
+                    registered = false,
                 ),
             )
-            pets = MutableStateFlow(seedPets())
+            pets = MutableStateFlow(emptyList())
             likedIds = MutableStateFlow(emptySet())
             skippedIds = MutableStateFlow(emptySet())
             persist()
@@ -168,11 +169,29 @@ class LocalPetRepository(
     }
 
     override suspend fun updateProfile(displayName: String, regionCode: String): UserProfile = mutex.withLock {
+        require(profile.value.registered) { "Сначала завершите регистрацию" }
         require(displayName.isNotBlank()) { "Введите имя" }
         profile.value = profile.value.copy(
             displayName = displayName,
             regionCode = regionCode,
         )
+        persist()
+        profile.value
+    }
+
+    override suspend fun register(displayName: String, regionCode: String): UserProfile = mutex.withLock {
+        require(!profile.value.registered) { "Регистрация уже завершена" }
+        require(displayName.isNotBlank()) { "Введите имя" }
+        profile.value = profile.value.copy(
+            displayName = displayName,
+            regionCode = regionCode,
+            registered = true,
+        )
+        if (pets.value.none { it.isOwnedByCurrentUser }) {
+            pets.value = seedPets().map { pet ->
+                if (pet.isOwnedByCurrentUser) pet.copy(regionCode = regionCode) else pet
+            }
+        }
         persist()
         profile.value
     }
