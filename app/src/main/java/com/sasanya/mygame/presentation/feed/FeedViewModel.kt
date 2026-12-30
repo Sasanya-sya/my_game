@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.sasanya.mygame.di.AppContainer
+import com.sasanya.mygame.domain.model.Regions
 import com.sasanya.mygame.domain.model.Pet
 import com.sasanya.mygame.domain.usecase.LikePetUseCase
 import com.sasanya.mygame.domain.usecase.ObserveFeedUseCase
@@ -19,6 +20,7 @@ import kotlinx.coroutines.launch
 data class FeedUiState(
     val pets: List<Pet> = emptyList(),
     val coins: Int = 0,
+    val regionTitle: String = "Россия",
     val lastRewardMessage: String? = null,
 )
 
@@ -39,6 +41,7 @@ class FeedViewModel(
         FeedUiState(
             pets = pets,
             coins = profile.coins,
+            regionTitle = Regions.find(profile.regionCode).title,
             lastRewardMessage = message,
         )
     }.stateIn(

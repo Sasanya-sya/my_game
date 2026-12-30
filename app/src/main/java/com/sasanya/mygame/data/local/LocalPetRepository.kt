@@ -7,6 +7,7 @@ import com.sasanya.mygame.domain.model.UserProfile
 import com.sasanya.mygame.domain.repository.PetRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -30,9 +31,10 @@ class LocalPetRepository(
         val saved = store.load()
         if (saved != null) {
             profile = MutableStateFlow(saved.profile)
-            pets = MutableStateFlow(saved.pets)
+            pets = MutableStateFlow(mergeMissingDemoPets(saved.pets))
             likedIds = MutableStateFlow(saved.likedIds)
             skippedIds = MutableStateFlow(saved.skippedIds)
+            persist()
         } else {
             profile = MutableStateFlow(
                 UserProfile(
@@ -50,11 +52,12 @@ class LocalPetRepository(
     }
 
     override fun observeFeed(): Flow<List<Pet>> {
-        return pets.map { allPets ->
+        return combine(pets, profile, likedIds, skippedIds) { allPets, currentProfile, liked, skipped ->
             allPets.filter { pet ->
                 !pet.isOwnedByCurrentUser &&
-                    pet.id !in skippedIds.value &&
-                    pet.id !in likedIds.value
+                    pet.regionCode == currentProfile.regionCode &&
+                    pet.id !in skipped &&
+                    pet.id !in liked
             }
         }
     }
@@ -111,6 +114,7 @@ class LocalPetRepository(
             photoPaths = emptyList(),
             rating = 0,
             isOwnedByCurrentUser = true,
+            regionCode = profile.value.regionCode,
         )
         pets.value = pets.value + pet
         persist()
@@ -161,6 +165,16 @@ class LocalPetRepository(
 
     private fun replacePet(updated: Pet) {
         pets.value = pets.value.map { if (it.id == updated.id) updated else it }
+    }
+
+    override suspend fun updateProfile(displayName: String, regionCode: String): UserProfile = mutex.withLock {
+        require(displayName.isNotBlank()) { "Введите имя" }
+        profile.value = profile.value.copy(
+            displayName = displayName,
+            regionCode = regionCode,
+        )
+        persist()
+        profile.value
     }
 
     private fun persist() {
@@ -224,6 +238,35 @@ class LocalPetRepository(
             photoPaths = emptyList(),
             rating = 9,
             isOwnedByCurrentUser = false,
+            regionCode = "RU",
+        ),
+        Pet(
+            id = "pet-feed-us-1",
+            ownerId = "user-5",
+            name = "Milo",
+            species = "Dog",
+            bio = "Loves parks and long walks.",
+            photoPaths = emptyList(),
+            rating = 14,
+            isOwnedByCurrentUser = false,
+            regionCode = "US",
+        ),
+        Pet(
+            id = "pet-feed-de-1",
+            ownerId = "user-6",
+            name = "Luna",
+            species = "Katze",
+            bio = "Mag Fenster und Nachmittagssonne.",
+            photoPaths = emptyList(),
+            rating = 7,
+            isOwnedByCurrentUser = false,
+            regionCode = "DE",
         ),
     )
+
+    private fun mergeMissingDemoPets(existing: List<Pet>): List<Pet> {
+        val knownIds = existing.map { it.id }.toSet()
+        val missing = seedPets().filter { it.id !in knownIds && !it.isOwnedByCurrentUser }
+        return existing + missing
+    }
 }

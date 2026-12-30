@@ -46,3 +46,20 @@ class PetPhotoLimitTest {
         assertEquals(5, repository.observePet(petId).first()?.photoCount)
     }
 }
+
+class ProfileRegionTest {
+
+    @Test
+    fun feedShowsOnlySelectedRegion() = runTest {
+        val repository = FakePetRepository()
+        val observeFeed = ObserveFeedUseCase(repository)
+
+        assertTrue(observeFeed().first().all { it.regionCode == "RU" })
+        assertTrue(observeFeed().first().any { it.name == "Мурка" })
+
+        repository.updateProfile("Алекс", "US")
+
+        val usFeed = observeFeed().first()
+        assertEquals(listOf("Milo"), usFeed.map { it.name })
+    }
+}

@@ -9,6 +9,7 @@ data class Pet(
     val photoPaths: List<String>,
     val rating: Int,
     val isOwnedByCurrentUser: Boolean,
+    val regionCode: String = "RU",
 ) {
     val photoCount: Int get() = photoPaths.size
 }

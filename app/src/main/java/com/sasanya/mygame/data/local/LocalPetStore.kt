@@ -73,6 +73,7 @@ class LocalPetStore(
             .put("photoPaths", JSONArray(photoPaths))
             .put("rating", rating)
             .put("isOwnedByCurrentUser", isOwnedByCurrentUser)
+            .put("regionCode", regionCode)
     }
 
     private fun JSONObject.toPet(): Pet {
@@ -90,6 +91,7 @@ class LocalPetStore(
             },
             rating = getInt("rating"),
             isOwnedByCurrentUser = getBoolean("isOwnedByCurrentUser"),
+            regionCode = optString("regionCode", "RU"),
         )
     }
 

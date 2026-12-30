@@ -44,7 +44,7 @@ fun FeedScreen(viewModel: FeedViewModel) {
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text(
-            text = "Монеты: ${state.coins}",
+            text = "Монеты: ${state.coins}  ·  Регион: ${state.regionTitle}",
             style = MaterialTheme.typography.titleMedium,
         )
         state.lastRewardMessage?.let { message ->

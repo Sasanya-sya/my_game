@@ -6,6 +6,7 @@ import com.sasanya.mygame.domain.model.UserProfile
 import com.sasanya.mygame.domain.repository.PetRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import java.util.UUID
@@ -32,11 +33,12 @@ class FakePetRepository : PetRepository {
     private val likedIds = MutableStateFlow(emptySet<String>())
 
     override fun observeFeed(): Flow<List<Pet>> {
-        return pets.map { allPets ->
+        return combine(pets, profile, likedIds, skippedIds) { allPets, currentProfile, liked, skipped ->
             allPets.filter { pet ->
                 !pet.isOwnedByCurrentUser &&
-                    pet.id !in skippedIds.value &&
-                    pet.id !in likedIds.value
+                    pet.regionCode == currentProfile.regionCode &&
+                    pet.id !in skipped &&
+                    pet.id !in liked
             }
         }
     }
@@ -86,6 +88,7 @@ class FakePetRepository : PetRepository {
             photoPaths = emptyList(),
             rating = 0,
             isOwnedByCurrentUser = true,
+            regionCode = profile.value.regionCode,
         )
         pets.update { it + pet }
         return pet
@@ -104,6 +107,12 @@ class FakePetRepository : PetRepository {
         val updated = pet.copy(photoPaths = pet.photoPaths + sourceUri)
         pets.update { list -> list.map { if (it.id == petId) updated else it } }
         return updated
+    }
+
+    override suspend fun updateProfile(displayName: String, regionCode: String): UserProfile {
+        require(displayName.isNotBlank())
+        profile.update { it.copy(displayName = displayName, regionCode = regionCode) }
+        return profile.value
     }
 
     override suspend fun deletePhoto(petId: String, photoPath: String): Pet {
@@ -163,6 +172,28 @@ class FakePetRepository : PetRepository {
             photoPaths = listOf("demo://pushok"),
             rating = 9,
             isOwnedByCurrentUser = false,
+        ),
+        Pet(
+            id = "pet-feed-us-1",
+            ownerId = "user-5",
+            name = "Milo",
+            species = "Dog",
+            bio = "Loves parks and long walks.",
+            photoPaths = emptyList(),
+            rating = 14,
+            isOwnedByCurrentUser = false,
+            regionCode = "US",
+        ),
+        Pet(
+            id = "pet-feed-de-1",
+            ownerId = "user-6",
+            name = "Luna",
+            species = "Katze",
+            bio = "Mag Fenster und Nachmittagssonne.",
+            photoPaths = emptyList(),
+            rating = 7,
+            isOwnedByCurrentUser = false,
+            regionCode = "DE",
         ),
     )
 }
