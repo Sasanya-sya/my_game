@@ -4,12 +4,14 @@ import android.content.Context
 import com.sasanya.mygame.data.local.LocalPetRepository
 import com.sasanya.mygame.domain.repository.PetRepository
 import com.sasanya.mygame.domain.usecase.AddPetPhotoUseCase
+import com.sasanya.mygame.domain.usecase.BoostPetUseCase
 import com.sasanya.mygame.domain.usecase.CreatePetUseCase
 import com.sasanya.mygame.domain.usecase.DeletePetPhotoUseCase
 import com.sasanya.mygame.domain.usecase.LikePetUseCase
 import com.sasanya.mygame.domain.usecase.ObserveFeedUseCase
 import com.sasanya.mygame.domain.usecase.ObserveMyPetsUseCase
 import com.sasanya.mygame.domain.usecase.ObservePetUseCase
+import com.sasanya.mygame.domain.usecase.ObserveRankingUseCase
 import com.sasanya.mygame.domain.usecase.ObserveProfileUseCase
 import com.sasanya.mygame.domain.usecase.RegisterUseCase
 import com.sasanya.mygame.domain.usecase.SkipPetUseCase
@@ -23,6 +25,8 @@ class AppContainer(context: Context) {
     val observeMyPetsUseCase = ObserveMyPetsUseCase(petRepository)
     val observeProfileUseCase = ObserveProfileUseCase(petRepository)
     val observePetUseCase = ObservePetUseCase(petRepository)
+    val observeRankingUseCase = ObserveRankingUseCase(petRepository)
+    val boostPetUseCase = BoostPetUseCase(petRepository)
     val likePetUseCase = LikePetUseCase(petRepository)
     val skipPetUseCase = SkipPetUseCase(petRepository)
     val createPetUseCase = CreatePetUseCase(petRepository)

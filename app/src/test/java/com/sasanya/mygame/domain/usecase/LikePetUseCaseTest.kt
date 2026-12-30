@@ -1,7 +1,9 @@
 package com.sasanya.mygame.domain.usecase
 
 import com.sasanya.mygame.data.fake.FakePetRepository
+import com.sasanya.mygame.domain.usecase.BoostPetUseCase
 import com.sasanya.mygame.domain.usecase.ObserveMyPetsUseCase
+import com.sasanya.mygame.domain.usecase.ObserveRankingUseCase
 import com.sasanya.mygame.domain.usecase.RegisterUseCase
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -86,5 +88,35 @@ class RegistrationTest {
         assertTrue(profile.registered)
         assertEquals(2, observeMyPets().first().size)
         assertEquals(listOf("Milo"), observeFeed().first().map { it.name })
+    }
+}
+
+class RatingBoostTest {
+
+    @Test
+    fun boostSpendsCoinsAndRaisesOwnPetRating() = runTest {
+        val repository = FakePetRepository()
+        val boostPet = BoostPetUseCase(repository)
+        val observeProfile = ObserveProfileUseCase(repository)
+        val observeRanking = ObserveRankingUseCase(repository)
+
+        val coinsBefore = observeProfile().first().coins
+        val petBefore = repository.observePet("pet-mine-1").first()!!
+        val result = boostPet(petBefore.id)
+
+        assertEquals(petBefore.rating + 2, result.pet.rating)
+        assertEquals(coinsBefore - 5, result.currentUserCoins)
+        assertEquals(coinsBefore - 5, observeProfile().first().coins)
+    }
+
+    @Test
+    fun rankingIsSortedByRatingInsideRegion() = runTest {
+        val repository = FakePetRepository()
+        val ranking = ObserveRankingUseCase(repository)().first()
+
+        assertTrue(ranking.isNotEmpty())
+        assertTrue(ranking.zipWithNext().all { (left, right) -> left.rating >= right.rating })
+        assertTrue(ranking.all { it.regionCode == "RU" })
+        assertEquals("Мурка", ranking.first().name)
     }
 }

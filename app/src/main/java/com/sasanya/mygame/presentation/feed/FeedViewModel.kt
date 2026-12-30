@@ -4,8 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.sasanya.mygame.di.AppContainer
-import com.sasanya.mygame.domain.model.Regions
 import com.sasanya.mygame.domain.model.Pet
+import com.sasanya.mygame.domain.model.RatingRules
+import com.sasanya.mygame.domain.model.Regions
 import com.sasanya.mygame.domain.usecase.LikePetUseCase
 import com.sasanya.mygame.domain.usecase.ObserveFeedUseCase
 import com.sasanya.mygame.domain.usecase.ObserveProfileUseCase
@@ -54,7 +55,10 @@ class FeedViewModel(
         val petId = uiState.value.pets.firstOrNull()?.id ?: return
         viewModelScope.launch {
             val result = likePetUseCase(petId)
-            rewardMessage.value = "Лайк! +${result.voterCoinsAwarded} монета. Баланс: ${result.currentUserCoins}"
+            rewardMessage.value =
+                "Лайк! Рейтинг +${RatingRules.LIKE_RATING}. " +
+                    "Вам +${result.voterCoinsAwarded} монета, владельцу +${result.ownerCoinsAwarded}. " +
+                    "Баланс: ${result.currentUserCoins}"
         }
     }
 

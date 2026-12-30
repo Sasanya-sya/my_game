@@ -1,8 +1,10 @@
 package com.sasanya.mygame.data.local
 
 import android.content.Context
+import com.sasanya.mygame.domain.model.BoostResult
 import com.sasanya.mygame.domain.model.LikeResult
 import com.sasanya.mygame.domain.model.Pet
+import com.sasanya.mygame.domain.model.RatingRules
 import com.sasanya.mygame.domain.model.UserProfile
 import com.sasanya.mygame.domain.repository.PetRepository
 import kotlinx.coroutines.flow.Flow
@@ -67,6 +69,13 @@ class LocalPetRepository(
         return pets.map { allPets -> allPets.filter { it.isOwnedByCurrentUser } }
     }
 
+    override fun observeRanking(): Flow<List<Pet>> {
+        return combine(pets, profile) { allPets, currentProfile ->
+            allPets.filter { it.regionCode == currentProfile.regionCode }
+                .sortedWith(compareByDescending<Pet> { it.rating }.thenBy { it.name })
+        }
+    }
+
     override fun observeProfile(): Flow<UserProfile> = profile
 
     override fun observePet(petId: String): Flow<Pet?> {
@@ -78,16 +87,16 @@ class LocalPetRepository(
         require(!pet.isOwnedByCurrentUser) { "Cannot like your own pet" }
         require(petId !in likedIds.value) { "Pet already liked" }
 
-        val updatedPet = pet.copy(rating = pet.rating + 1)
+        val updatedPet = pet.copy(rating = pet.rating + RatingRules.LIKE_RATING)
         pets.value = pets.value.map { if (it.id == petId) updatedPet else it }
         likedIds.value = likedIds.value + petId
-        profile.value = profile.value.copy(coins = profile.value.coins + 1)
+        profile.value = profile.value.copy(coins = profile.value.coins + RatingRules.VOTER_COINS)
         persist()
 
         LikeResult(
             pet = updatedPet,
-            voterCoinsAwarded = 1,
-            ownerCoinsAwarded = 3,
+            voterCoinsAwarded = RatingRules.VOTER_COINS,
+            ownerCoinsAwarded = RatingRules.OWNER_COINS,
             currentUserCoins = profile.value.coins,
         )
     }
@@ -194,6 +203,23 @@ class LocalPetRepository(
         }
         persist()
         profile.value
+    }
+
+    override suspend fun boostPet(petId: String): BoostResult = mutex.withLock {
+        val pet = ownedPet(petId)
+        require(profile.value.coins >= RatingRules.BOOST_COST) {
+            "Недостаточно монет: нужно ${RatingRules.BOOST_COST}"
+        }
+        val updated = pet.copy(rating = pet.rating + RatingRules.BOOST_RATING)
+        replacePet(updated)
+        profile.value = profile.value.copy(coins = profile.value.coins - RatingRules.BOOST_COST)
+        persist()
+        BoostResult(
+            pet = updated,
+            coinsSpent = RatingRules.BOOST_COST,
+            ratingAdded = RatingRules.BOOST_RATING,
+            currentUserCoins = profile.value.coins,
+        )
     }
 
     private fun persist() {

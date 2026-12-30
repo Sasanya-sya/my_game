@@ -1,7 +1,9 @@
 package com.sasanya.mygame.data.fake
 
+import com.sasanya.mygame.domain.model.BoostResult
 import com.sasanya.mygame.domain.model.LikeResult
 import com.sasanya.mygame.domain.model.Pet
+import com.sasanya.mygame.domain.model.RatingRules
 import com.sasanya.mygame.domain.model.UserProfile
 import com.sasanya.mygame.domain.repository.PetRepository
 import kotlinx.coroutines.flow.Flow
@@ -50,6 +52,13 @@ class FakePetRepository(
         return pets.map { allPets -> allPets.filter { it.isOwnedByCurrentUser } }
     }
 
+    override fun observeRanking(): Flow<List<Pet>> {
+        return combine(pets, profile) { allPets, currentProfile ->
+            allPets.filter { it.regionCode == currentProfile.regionCode }
+                .sortedWith(compareByDescending<Pet> { it.rating }.thenBy { it.name })
+        }
+    }
+
     override fun observeProfile(): Flow<UserProfile> = profile
 
     override fun observePet(petId: String): Flow<Pet?> {
@@ -61,15 +70,15 @@ class FakePetRepository(
         require(!pet.isOwnedByCurrentUser) { "Cannot like your own pet" }
         require(petId !in likedIds.value) { "Pet already liked" }
 
-        val updatedPet = pet.copy(rating = pet.rating + 1)
+        val updatedPet = pet.copy(rating = pet.rating + RatingRules.LIKE_RATING)
         pets.update { list -> list.map { if (it.id == petId) updatedPet else it } }
         likedIds.update { it + petId }
-        profile.update { it.copy(coins = it.coins + 1) }
+        profile.update { it.copy(coins = it.coins + RatingRules.VOTER_COINS) }
 
         return LikeResult(
             pet = updatedPet,
-            voterCoinsAwarded = 1,
-            ownerCoinsAwarded = 3,
+            voterCoinsAwarded = RatingRules.VOTER_COINS,
+            ownerCoinsAwarded = RatingRules.OWNER_COINS,
             currentUserCoins = profile.value.coins,
         )
     }
@@ -135,6 +144,21 @@ class FakePetRepository(
             }
         }
         return profile.value
+    }
+
+    override suspend fun boostPet(petId: String): BoostResult {
+        val pet = pets.value.first { it.id == petId }
+        require(pet.isOwnedByCurrentUser)
+        require(profile.value.coins >= RatingRules.BOOST_COST)
+        val updated = pet.copy(rating = pet.rating + RatingRules.BOOST_RATING)
+        pets.update { list -> list.map { if (it.id == petId) updated else it } }
+        profile.update { it.copy(coins = it.coins - RatingRules.BOOST_COST) }
+        return BoostResult(
+            pet = updated,
+            coinsSpent = RatingRules.BOOST_COST,
+            ratingAdded = RatingRules.BOOST_RATING,
+            currentUserCoins = profile.value.coins,
+        )
     }
 
     override suspend fun deletePhoto(petId: String, photoPath: String): Pet {

@@ -28,6 +28,8 @@ import com.sasanya.mygame.presentation.petedit.PetEditorScreen
 import com.sasanya.mygame.presentation.petedit.PetEditorViewModel
 import com.sasanya.mygame.presentation.profile.ProfileScreen
 import com.sasanya.mygame.presentation.profile.ProfileViewModel
+import com.sasanya.mygame.presentation.rating.RatingScreen
+import com.sasanya.mygame.presentation.rating.RatingViewModel
 import com.sasanya.mygame.presentation.registration.RegistrationScreen
 import com.sasanya.mygame.presentation.registration.RegistrationViewModel
 
@@ -88,6 +90,12 @@ fun MyGameRoot(container: AppContainer) {
                     factory = FeedViewModel.factory(container),
                 )
                 FeedScreen(viewModel = viewModel)
+            }
+            composable(AppDestination.Rating.route) {
+                val viewModel: RatingViewModel = viewModel(
+                    factory = RatingViewModel.factory(container),
+                )
+                RatingScreen(viewModel = viewModel)
             }
             composable(AppDestination.MyPets.route) {
                 val viewModel: MyPetsViewModel = viewModel(

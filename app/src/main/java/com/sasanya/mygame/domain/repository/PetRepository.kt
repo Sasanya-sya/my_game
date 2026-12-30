@@ -1,5 +1,6 @@
 package com.sasanya.mygame.domain.repository
 
+import com.sasanya.mygame.domain.model.BoostResult
 import com.sasanya.mygame.domain.model.LikeResult
 import com.sasanya.mygame.domain.model.Pet
 import com.sasanya.mygame.domain.model.UserProfile
@@ -8,6 +9,7 @@ import kotlinx.coroutines.flow.Flow
 interface PetRepository {
     fun observeFeed(): Flow<List<Pet>>
     fun observeMyPets(): Flow<List<Pet>>
+    fun observeRanking(): Flow<List<Pet>>
     fun observeProfile(): Flow<UserProfile>
     fun observePet(petId: String): Flow<Pet?>
     suspend fun likePet(petId: String): LikeResult
@@ -18,4 +20,5 @@ interface PetRepository {
     suspend fun deletePhoto(petId: String, photoPath: String): Pet
     suspend fun updateProfile(displayName: String, regionCode: String): UserProfile
     suspend fun register(displayName: String, regionCode: String): UserProfile
+    suspend fun boostPet(petId: String): BoostResult
 }
